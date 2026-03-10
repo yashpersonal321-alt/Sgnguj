@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ProCam Ultra | HD Camera</title>
+    <style>
+        :root {
+            --accent: #00ffcc;
+            --bg: #000;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* Viewport */
+        #camera-container {
+            position: relative;
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #111;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.3s ease;
+        }
+
+        /* HUD Overlay */
+        .hud {
+            position: absolute;
+            top: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-around;
+            pointer-events: none;
+        }
+
+        .status {
+            background: rgba(0,0,0,0.5);
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            border: 1px solid var(--accent);
+        }
+
+        /* Zoom Slider */
+        .zoom-container {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        input[type=range] {
+            writing-mode: bt-lr; /* Vertical */
+            appearance: slider-vertical;
+            width: 8px;
+            height: 150px;
+        }
+
+        /* Controls Bottom */
+        .controls {
+            background: rgba(0,0,0,0.9);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .filter-bar {
+            display: flex;
+            overflow-x: auto;
+            gap: 10px;
+            padding-bottom: 10px;
+        }
+
+        .filter-btn {
+            min-width: 80px;
+            padding: 8px;
+            background: #222;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 8px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        .filter-btn.active {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .main-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .btn-round {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: none;
+            background: #333;
+            color: white;
+            cursor: pointer;
+        }
+
+        .shutter-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            border: 5px solid white;
+            background: transparent;
+            padding: 5px;
+        }
+
+        .shutter-inner {
+            width: 100%;
+            height: 100%;
+            background: white;
+            border-radius: 50%;
+            transition: transform 0.1s;
+        }
+
+        .shutter-inner:active { transform: scale(0.9); }
+
+        /* History Gallery */
+        #history-panel {
+            position: fixed;
+            bottom: -100%;
+            left: 0;
+            width: 100%;
+            height: 70%;
+            background: #111;
+            transition: 0.4s;
+            z-index: 100;
+            padding: 20px;
+            overflow-y: auto;
+            border-radius: 20px 20px 0 0;
+        }
+
+        .history-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .history-item img {
+            width: 100%;
+            border-radius: 8px;
+        }
+
+        .history-item a {
+            display: block;
+            text-decoration: none;
+            color: var(--accent);
+            font-size: 10px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="camera-container">
+    <div class="hud">
+        <div class="status">HDR+ AUTO</div>
+        <div class="status">4K 60FPS</div>
+    </div>
+
+    <video id="video" autoplay playsinline></video>
+
+    <div class="zoom-container">
+        <span>+</span>
+        <input type="range" id="zoomRange" min="1" max="5" step="0.1" value="1">
+        <span>-</span>
+    </div>
+</div>
+
+<div class="controls">
+    <div class="filter-bar">
+        <button class="filter-btn active" onclick="setFilter('none')">NORMAL</button>
+        <button class="filter-btn" onclick="setFilter('contrast(1.5) brightness(1.1)')">VIVID</button>
+        <button class="filter-btn" onclick="setFilter('grayscale(100%)')">NOIR</button>
+        <button class="filter-btn" onclick="setFilter('sepia(80%)')">VINTAGE</button>
+        <button class="filter-btn" onclick="setFilter('saturate(2) hue-rotate(10deg)')">CINEMA</button>
+    </div>
+
+    <div class="main-actions">
+        <button class="btn-round" onclick="toggleHistory()">📖</button>
+        <button class="shutter-btn" onclick="takePhoto()">
+            <div class="shutter-inner"></div>
+        </button>
+        <button class="btn-round" onclick="switchCamera()">🔄</button>
+    </div>
+</div>
+
+<div id="history-panel">
+    <div style="display:flex; justify-content: space-between; margin-bottom: 20px;">
+        <h3>History (HD)</h3>
+        <button onclick="toggleHistory()" style="background:none; border:none; color:red; font-size:20px;">X</button>
+    </div>
+    <div class="history-grid" id="gallery"></div>
+</div>
+
+<canvas id="canvas" style="display:none;"></canvas>
+
+<script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const gallery = document.getElementById('gallery');
+    const zoomRange = document.getElementById('zoomRange');
+    let currentFacingMode = "environment";
+    let currentFilter = "none";
+
+    // कैमरा शुरू करें
+    async function startCamera(mode) {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: mode, width: { ideal: 3840 }, height: { ideal: 2160 } },
+                audio: false
+            });
+            video.srcObject = stream;
+        } catch (err) {
+            alert("Camera Error: " + err);
+        }
+    }
+
+    // फोटो खींचे और हिस्ट्री में डालें
+    function takePhoto() {
+        const ctx = canvas.getContext('2d');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        
+        // फिल्टर अप्लाई करें
+        ctx.filter = currentFilter;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        
+        const dataUrl = canvas.toDataURL('image/jpeg', 1.0); // High Quality
+        saveToHistory(dataUrl);
+
+        // फ्लैश इफेक्ट
+        video.style.opacity = "0.5";
+        setTimeout(() => video.style.opacity = "1", 100);
+    }
+
+    // हिस्ट्री में सेव करें
+    function saveToHistory(url) {
+        const div = document.createElement('div');
+        div.className = 'history-item';
+        div.innerHTML = `
+            <img src="${url}">
+            <a href="${url}" download="ProCam_${Date.now()}.jpg">Download</a>
+        `;
+        gallery.prepend(div);
+    }
+
+    // ज़ूम फंक्शन
+    zoomRange.oninput = (e) => {
+        const val = e.target.value;
+        video.style.transform = `scale(${val})`;
+    };
+
+    // फिल्टर बदलें
+    function setFilter(filter) {
+        currentFilter = filter;
+        video.style.filter = filter;
+        document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+        event.target.classList.add('active');
+    }
+
+    // कैमरा स्विच
+    function switchCamera() {
+        currentFacingMode = (currentFacingMode === "user") ? "environment" : "user";
+        startCamera(currentFacingMode);
+    }
+
+    // हिस्ट्री पैनल खोलें/बंद करें
+    function toggleHistory() {
+        const panel = document.getElementById('history-panel');
+        panel.style.bottom = (panel.style.bottom === "0px") ? "-100%" : "0px";
+    }
+
+    startCamera(currentFacingMode);
+</script>
+
+</body>
+</html>
